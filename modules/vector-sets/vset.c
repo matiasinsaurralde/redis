@@ -838,7 +838,13 @@ void VSIM_execute(RedisModuleCtx *ctx, struct vsetObject *vset,
     /* Perform search */
     hnswNode **neighbors = RedisModule_Alloc(sizeof(hnswNode*)*ef);
     float *distances = RedisModule_Alloc(sizeof(float)*ef);
-    unsigned int found;
+    /* Note: the hnsw search functions return a SIGNED int result count and
+     * yield -1 on error or when there is nothing to search (e.g. an empty
+     * index, where 'ef' was clamped to node_count == 0 above). 'found' must
+     * therefore be signed: assigning -1 to an unsigned int would wrap to a
+     * huge value and make the result loop below run past the (zero length)
+     * neighbors/distances allocations. */
+    int found;
     if (ground_truth) {
         found = hnsw_ground_truth_with_filter(vset->hnsw, vec, ef, neighbors,
                     distances, slot, 0,
@@ -854,6 +860,7 @@ void VSIM_execute(RedisModuleCtx *ctx, struct vsetObject *vset,
                         filter_expr, filter_ef);
         }
     }
+    if (found < 0) found = 0; /* No results (empty index or search error). */
 
     /* Return results */
     int resp3 = RedisModule_GetContextFlags(ctx) & REDISMODULE_CTX_FLAGS_RESP3;
@@ -865,7 +872,7 @@ void VSIM_execute(RedisModuleCtx *ctx, struct vsetObject *vset,
         RedisModule_ReplyWithArray(ctx, REDISMODULE_POSTPONED_LEN);
 
     long long arraylen = 0;
-    for (unsigned int i = 0; i < found && i < count; i++) {
+    for (unsigned int i = 0; i < (unsigned int)found && i < count; i++) {
         if (distances[i]/2 > epsilon) break;
         struct vsetNodeVal *nv = neighbors[i]->value;
         RedisModule_ReplyWithString(ctx, nv->item);
