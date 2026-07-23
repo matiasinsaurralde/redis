@@ -3248,6 +3248,7 @@ int moduleTryAcquireGIL(void);
 void moduleReleaseGIL(void);
 int moduleThreadHoldsGIL(void);
 void moduleNotifyKeyspaceEvent(int type, const char *event, robj *key, int dbid, robj **subkeys, int count);
+int moduleHasKeyspaceSubscriberForType(int type);
 void firePostExecutionUnitJobs(void);
 void firePerKeyJobsBetweenSubcommands(void);
 void moduleCallCommandFilters(client *c);

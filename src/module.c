@@ -833,6 +833,15 @@ static void moduleUpdateKeyspaceSubscribersTypes(void) {
     moduleKeyspaceSubscribersWithSubkeysTypes = subkeys_mask;
 }
 
+/* Return non-zero if at least one loaded module is subscribed to keyspace
+ * notifications of the given class (one of the NOTIFY_* flags). This lets the
+ * core cheaply decide whether firing a keyspace notification of that class may
+ * have run a module callback (which can mutate or reallocate the affected
+ * key), without walking the subscriber list. */
+int moduleHasKeyspaceSubscriberForType(int type) {
+    return (moduleKeyspaceSubscribersTypes & type) != 0;
+}
+
 /* --------------------------------------------------------------------------
  * Service API exported to modules
  *

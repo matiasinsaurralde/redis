@@ -443,10 +443,21 @@ kvobj *dbAddInternal(redisDb *db, robj *key, robj **valref, dictEntryLink *link,
     }
 
     signalKeyAsReady(db, key, kv->type);
-    notifyKeyspaceEvent(NOTIFY_NEW,"new",key,db->id);
+    /* Update the key-size histogram and per-slot allocation stats using `kv`
+     * BEFORE firing the "new" keyspace notification. notifyKeyspaceEvent() may
+     * synchronously invoke a module callback subscribed to NOTIFY_NEW, and such
+     * a callback can reallocate the kvobj (e.g. via RM_SetKeyMeta) or delete the
+     * key altogether, after which `kv` must not be dereferenced. */
     updateKeysizesHist(db, kv->type, -1, getObjectLength(kv)); /* add hist */
     if (server.memory_tracking_enabled)
         updateSlotAllocSize(db, slot, kv, -1, kvobjAllocSize(kv));
+    notifyKeyspaceEvent(NOTIFY_NEW,"new",key,db->id);
+    /* If any module subscribes to "new" events, the notification above ran a
+     * callback that may have reallocated (or removed) the object. Re-fetch it
+     * so we never propagate a dangling pointer through *valref / the return
+     * value. In the common case (no NOTIFY_NEW subscriber) `kv` is unchanged. */
+    if (moduleHasKeyspaceSubscriberForType(NOTIFY_NEW))
+        kv = dbFind(db, key->ptr);
     *valref = kv;
     return kv;
 }
